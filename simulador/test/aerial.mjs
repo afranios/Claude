@@ -1,0 +1,26 @@
+import http from 'http';
+import { readFile } from 'fs/promises';
+import { extname, join } from 'path';
+import { chromium } from 'playwright';
+const ROOT = new URL('..', import.meta.url).pathname;
+const MIME = { '.html':'text/html','.js':'text/javascript','.css':'text/css' };
+const server = http.createServer(async (req,res)=>{try{let p=decodeURIComponent(req.url.split('?')[0]);if(p==='/')p='/index.html';const b=await readFile(join(ROOT,p));res.writeHead(200,{'Content-Type':MIME[extname(p)]||'application/octet-stream'});res.end(b);}catch{res.writeHead(404);res.end();}});
+await new Promise(r=>server.listen(0,r));
+const port=server.address().port;
+const browser=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',proxy:{server:process.env.HTTPS_PROXY,bypass:'localhost,127.0.0.1'}});
+const page=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:1400,height:900}});
+await page.goto(`http://localhost:${port}`,{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(2000);
+await page.locator('#map').click({position:{x:300,y:200},force:true});
+await page.waitForTimeout(1000);
+await page.locator('#go-3d').click();
+await page.waitForTimeout(8000);
+await page.locator('.view-buttons button[data-view="aerial"]').click();
+await page.waitForTimeout(1500);
+await page.screenshot({path:'test/aerial.png'});
+// also driver view
+await page.locator('.view-buttons button[data-view="driver"]').click();
+await page.waitForTimeout(1500);
+await page.screenshot({path:'test/driver.png'});
+await browser.close();server.close();
+console.log('done');
