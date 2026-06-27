@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D de Sinalização de Obras em Rodovias</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <!-- ============================ TELA INICIAL / MAPA ============================ -->
+  <div id="map-screen" class="screen">
+    <header class="map-header">
+      <h1>🚧 Simulador 3D de Sinalização de Obras</h1>
+      <p>Selecione um ponto da rodovia no mapa para iniciar a simulação do canteiro de obras e do tráfego.</p>
+    </header>
+
+    <div class="map-layout">
+      <div id="map"></div>
+
+      <aside class="map-panel">
+        <h2>1. Localização da obra</h2>
+
+        <label class="field">
+          <span>Buscar rodovia / endereço</span>
+          <div class="search-row">
+            <input id="search-input" type="text" placeholder="Ex.: Rodovia dos Bandeirantes, km 30" />
+            <button id="search-btn" type="button">Buscar</button>
+          </div>
+        </label>
+
+        <div class="coord-box">
+          <div><strong>Lat:</strong> <span id="lat-val">—</span></div>
+          <div><strong>Lng:</strong> <span id="lng-val">—</span></div>
+          <div id="place-name" class="place-name">Clique no mapa para marcar o local</div>
+        </div>
+
+        <details class="streetview-box">
+          <summary>Google Street View / Maps (opcional)</summary>
+          <p class="hint">
+            Cole uma chave da API do Google Maps para visualizar o local em Street View.
+            Sem chave, a simulação usa o OpenStreetMap (gratuito).
+          </p>
+          <input id="gmaps-key" type="text" placeholder="Google Maps API key (opcional)" />
+          <button id="streetview-btn" type="button">Abrir Street View do ponto</button>
+          <div id="streetview"></div>
+        </details>
+
+        <button id="go-3d" class="primary big" disabled>Gerar simulação 3D →</button>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ============================ TELA DE SIMULAÇÃO 3D ============================ -->
+  <div id="sim-screen" class="screen hidden">
+    <div id="viewport"></div>
+
+    <!-- HUD de métricas -->
+    <div id="hud">
+      <div class="hud-title">Tráfego</div>
+      <div class="metric"><span>Demanda</span><b id="m-demand">—</b></div>
+      <div class="metric"><span>Vazão atual</span><b id="m-flow">—</b></div>
+      <div class="metric"><span>Capacidade do gargalo</span><b id="m-cap">—</b></div>
+      <div class="metric"><span>Velocidade média</span><b id="m-speed">—</b></div>
+      <div class="metric"><span>Fila</span><b id="m-queue">—</b></div>
+      <div class="metric"><span>Atraso médio</span><b id="m-delay">—</b></div>
+      <div class="metric"><span>Veículos em pista</span><b id="m-count">—</b></div>
+      <div id="loslevel" class="los">Nível de serviço: —</div>
+    </div>
+
+    <!-- Painel de controle -->
+    <aside id="control-panel">
+      <div class="panel-head">
+        <h2>Configuração</h2>
+        <button id="back-map" class="link" type="button">↩ Mapa</button>
+      </div>
+
+      <fieldset>
+        <legend>Rodovia</legend>
+        <label class="field inline">
+          <span>Faixas por sentido</span>
+          <input id="cfg-lanes" type="number" min="1" max="5" value="3" />
+        </label>
+        <label class="field inline">
+          <span>Velocidade da via (km/h)</span>
+          <input id="cfg-vlimit" type="number" min="40" max="120" step="10" value="110" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Obra / Bloqueio</legend>
+        <label class="field inline">
+          <span>Faixas bloqueadas</span>
+          <input id="cfg-closed" type="number" min="0" max="4" value="1" />
+        </label>
+        <label class="field inline">
+          <span>Lado do bloqueio</span>
+          <select id="cfg-side">
+            <option value="right">Direito (acostamento)</option>
+            <option value="left">Esquerdo</option>
+          </select>
+        </label>
+        <label class="field inline">
+          <span>Extensão da obra (m)</span>
+          <input id="cfg-worklen" type="number" min="50" max="600" step="50" value="200" />
+        </label>
+        <label class="field inline">
+          <span>Velocidade na obra (km/h)</span>
+          <input id="cfg-vwork" type="number" min="20" max="80" step="10" value="40" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sinalização (Norma DNIT)</legend>
+        <p class="hint">A sequência de advertência, redução de velocidade e o taper de cones
+           são posicionados automaticamente conforme a velocidade da via.</p>
+        <label class="check"><input id="cfg-signs" type="checkbox" checked /> Placas de advertência e velocidade</label>
+        <label class="check"><input id="cfg-taper" type="checkbox" checked /> Taper de cones (transição)</label>
+        <label class="check"><input id="cfg-arrow" type="checkbox" checked /> Seta luminosa / painel</label>
+        <label class="check"><input id="cfg-barrier" type="checkbox" checked /> Barreiras no canteiro</label>
+        <label class="check"><input id="cfg-night" type="checkbox" /> Período noturno</label>
+        <div id="taper-info" class="taper-info"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Tráfego</legend>
+        <label class="field">
+          <span>Demanda — veículos/hora/sentido: <b id="demand-out">3000</b></span>
+          <input id="cfg-demand" type="range" min="500" max="7000" step="100" value="3000" />
+        </label>
+        <label class="field">
+          <span>Veículos pesados (%): <b id="heavy-out">15</b></span>
+          <input id="cfg-heavy" type="range" min="0" max="60" step="5" value="15" />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Comparação</legend>
+        <label class="check"><input id="cfg-nosign" type="checkbox" /> Simular SEM sinalização adequada</label>
+        <p class="hint">Ative para comparar o impacto de uma obra mal sinalizada (frenagens bruscas, capacidade menor).</p>
+      </fieldset>
+
+      <div class="actions">
+        <button id="apply-btn" class="primary" type="button">Aplicar configuração</button>
+        <button id="pause-btn" type="button">⏸ Pausar</button>
+      </div>
+
+      <div class="view-buttons">
+        <span>Câmera:</span>
+        <button data-view="aerial" type="button">Aérea</button>
+        <button data-view="driver" type="button">Motorista</button>
+        <button data-view="side" type="button">Lateral</button>
+        <button data-view="orbit" type="button">Livre</button>
+      </div>
+    </aside>
+
+    <div id="loading" class="hidden"><div class="spinner"></div></div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

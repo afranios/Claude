@@ -1,0 +1,19 @@
+{
+  "name": "simulador-sinalizacao-obras-3d",
+  "version": "1.0.0",
+  "description": "Simulador 3D de sinalização de obras em rodovias com simulação de tráfego",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test:model": "node test/model.mjs",
+    "test:stability": "node test/stability.mjs",
+    "test:smoke": "node test/smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "three": "^0.160.0"
+  }
+}
